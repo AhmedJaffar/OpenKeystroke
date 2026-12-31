@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import resource
 import traceback
 from collections.abc import Callable
 from pathlib import Path
@@ -17,7 +16,7 @@ from ..data import Dataset, assert_no_leakage, augment, generate_synthetic, make
 from ..defense import DefenseChain, defense_quality
 from ..dsp import PreprocessPipeline
 from ..errors import CancelledError, DatasetError, OpenKeystrokeError
-from ..evaluation import SCALAR_KEYS, bootstrap_ci, compute_metrics, measure_inference
+from ..evaluation import SCALAR_KEYS, bootstrap_ci, compute_metrics, measure_inference, peak_rss_mb
 from ..evaluation.summary import summarize_experiment
 from ..features import FeatureCache, make_extractor
 from ..models import create_model, input_kind
@@ -358,7 +357,7 @@ class _Context:
                     "n_parameters": float(model.num_parameters()),
                     "model_size_bytes": float(model.size_bytes()),
                     "train_seconds": history.seconds,
-                    "process_peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+                    "process_peak_rss_mb": peak_rss_mb(),
                 }
                 if cfg.evaluation.measure_latency:
                     res.update(measure_inference(model.predict_proba, Xte))

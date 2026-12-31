@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from ..config import ExperimentConfig
-from ..defense.metrics import pareto_frontier
+from ..defense.metrics import is_effective, pareto_frontier
 from .metrics import paired_comparison, summarize_seeds
 
 KEYS = ("accuracy", "balanced_accuracy", "f1_macro", "ece")
@@ -49,6 +49,10 @@ def summarize_experiment(
     if any(r["protocol"] == "in_distribution" for r in rows):
         caveats.append(
             "in_distribution results share sessions/devices between train and test; they are NOT evidence of cross-domain generalisation."
+        )
+    if cfg.evaluation.bootstrap_samples > 0 and any(not r.get("test_ci") for r in rows):
+        caveats.append(
+            "some test partitions contain a single session: no within-run confidence interval is reported for them."
         )
     caveats.append(
         "Reported metrics are on held-out test partitions only; model selection used the separate validation partition."
@@ -150,12 +154,7 @@ def summarize_experiment(
             "latency_ms_per_sample": q.get("latency_ms_per_sample"),
             "evidence": {k: v["evidence"] for k, v in att.items()},
         }
-        # only defenses with a positive worst-case gain and no attacker showing "no significant reduction" may be called effective
-        pt["eligible"] = bool(
-            pt["privacy_gain"] is not None
-            and pt["privacy_gain"] > 0
-            and "no_significant_reduction" not in pt["evidence"].values()
-        )
+        pt["eligible"] = is_effective(pt["privacy_gain"], pt["evidence"])
         pareto_by_group[(variant, protocol, model)].append(pt)
         defense_points.append(pt)
         step = dcfg[condition].steps[0] if condition in dcfg else None

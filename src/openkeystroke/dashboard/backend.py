@@ -90,33 +90,24 @@ def artifact_mtime(ws: Workspace, eid: str, name: str) -> float:
 
 
 def normalize_summary(s: dict[str, Any]) -> dict[str, Any]:
-    """Make summaries written by older code versions look current (adds the `eligible` flag / eligible-only frontier)."""
-    from ..defense.metrics import pareto_frontier
+    """Make summaries written by older code versions look current (re-applies the current effectiveness rule)."""
+    from ..defense.metrics import is_effective, pareto_frontier
 
     for t in s.get("table", []):
         for k in ("accuracy", "balanced_accuracy", "f1_macro", "val_accuracy"):
             if k in t and "ci_lo" in t[k]:
                 t[k]["ci_lo"], t[k]["ci_hi"] = max(t[k]["ci_lo"], 0.0), min(t[k]["ci_hi"], 1.0)
     for p in s.get("defense_points", []):
-        if "eligible" not in p:
-            ev = p.get("evidence", {})
-            p["eligible"] = bool(
-                p.get("privacy_gain") is not None
-                and p["privacy_gain"] > 0
-                and "no_significant_reduction" not in ev.values()
-            )
+        p["eligible"] = is_effective(p.get("privacy_gain"), p.get("evidence", {}))
     for fr in s.get("pareto", []):
-        if "n_eligible" not in fr:
-            pts = [
-                p
-                for p in s["defense_points"]
-                if (p["variant"], p["protocol"], p["model"]) == (fr["variant"], fr["protocol"], fr["model"])
-                and p["eligible"]
-            ]
-            fr["frontier"], fr["n_eligible"] = (
-                pareto_frontier(pts, "privacy_gain", "log_spectral_distance_db"),
-                len(pts),
-            )
+        pts = [
+            p
+            for p in s["defense_points"]
+            if (p["variant"], p["protocol"], p["model"]) == (fr["variant"], fr["protocol"], fr["model"])
+            and p["eligible"]
+        ]
+        fr["frontier"] = pareto_frontier(pts, "privacy_gain", "log_spectral_distance_db")
+        fr["n_eligible"] = len(pts)
     return s
 
 

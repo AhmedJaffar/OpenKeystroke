@@ -5,6 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from conftest import SMALL, make_cfg
+from openkeystroke.config import ModelConfig
 from openkeystroke.dashboard import backend as be
 from openkeystroke.errors import RegistryError
 from openkeystroke.experiments import LocalExecutor, create_experiment, run_experiment
@@ -122,17 +123,19 @@ def test_launch_and_inspect_experiment_through_dashboard(tmp_path, monkeypatch):
 @pytest.mark.slow
 def test_dashboard_cancel_and_concurrency_cap(tmp_path):
     ws = Workspace(tmp_path / "h")
-    cfg = make_cfg("repeated_seed", seeds=[0, 1, 2, 3, 4, 5, 6, 7]).model_copy(update={"name": "long"})
+    # Cancellation happens between jobs, so each job must be slow enough for the poll below to see RUNNING.
+    slow = ModelConfig(name="random_forest", params={"n_estimators": 1500})
+    cfg = make_cfg("repeated_seed", models=[slow], seeds=list(range(8))).model_copy(update={"name": "long"})
     e1, e2 = create_experiment(ws, cfg), create_experiment(ws, cfg)
     ex = LocalExecutor(ws, max_concurrent=1)
     ex.submit(e1)
     with pytest.raises(RegistryError, match="concurrency limit"):
         ex.submit(e2)
     t = time.time()
-    while ws.store.get(e1)["status"] != "RUNNING" and time.time() - t < 60:
-        time.sleep(0.3)
-    assert ws.store.request_cancel(e1) in ("CANCEL_REQUESTED", "CANCELLED")
-    assert wait(ws, e1) in ("CANCELLED", "COMPLETED")
+    while ws.store.get(e1)["status"] in ("CREATED", "VALIDATED") and time.time() - t < 60:
+        time.sleep(0.05)
+    assert ws.store.request_cancel(e1) == "CANCEL_REQUESTED"
+    assert wait(ws, e1) == "CANCELLED"
     ex.submit(e2, wait_for_slot=True)  # slot freed
     ws.store.request_cancel(e2)
     wait(ws, e2)
