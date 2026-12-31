@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import resource
+import sys
 import time
 from collections.abc import Callable
 from typing import Any
@@ -68,7 +70,7 @@ def compute_metrics(
         raise OpenKeystrokeError("predicted probabilities must be finite, non-negative and sum to 1 per row")
     pred = proba.argmax(axis=1)
     labels = list(range(n_classes))
-    p, r, f, s = skm.precision_recall_fscore_support(y, pred, labels=labels, zero_division=0)
+    p, r, f, s = skm.precision_recall_fscore_support(y, pred, labels=labels, average=None, zero_division=0)
     pw, rw, fw, _ = skm.precision_recall_fscore_support(
         y, pred, labels=labels, average="weighted", zero_division=0
     )
@@ -133,7 +135,8 @@ def bootstrap_ci(
     """Percentile bootstrap CIs for accuracy / balanced accuracy / macro-F1.
 
     When `groups` is given the bootstrap resamples whole groups (cluster bootstrap) because samples from the same
-    session or device are not independent; the plain bootstrap would give over-confident intervals.
+    session or device are not independent; the plain bootstrap would give over-confident intervals. A single group cannot show how
+    results vary between groups (every resample is identical), so no interval is returned for it.
     """
     if n_boot <= 0 or len(y) < 2:
         return {}
@@ -141,6 +144,8 @@ def bootstrap_ci(
     n = len(y)
     if groups is not None:
         ug = np.unique(groups)
+        if len(ug) < 2:
+            return {}
         members = [np.flatnonzero(groups == g) for g in ug]
     vals: dict[str, list[float]] = {"accuracy": [], "balanced_accuracy": [], "f1_macro": []}
     for _ in range(n_boot):
@@ -211,6 +216,12 @@ def paired_comparison(a: list[float], b: list[float]) -> dict[str, Any]:
         }
     t, p = sstats.ttest_rel(x, y)
     return {"n": len(d), "mean_diff": float(d.mean()), "p_value": float(p), "cohen_dz": float(d.mean() / sd)}
+
+
+def peak_rss_mb() -> float:
+    """Peak memory of this process. ru_maxrss is in bytes on macOS and kilobytes on Linux."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / (1024 * 1024 if sys.platform == "darwin" else 1024)
 
 
 def measure_inference(

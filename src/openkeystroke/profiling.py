@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import resource
 import tempfile
 import time
 from typing import Any
@@ -12,6 +11,7 @@ import numpy as np
 from .config import FeatureConfig, ModelConfig, PreprocessConfig, SplitConfig, SyntheticConfig, TrainConfig
 from .data import Dataset, generate_synthetic, make_split
 from .dsp import PreprocessPipeline
+from .evaluation import peak_rss_mb
 from .features import FeatureCache, make_extractor
 from .models import create_model
 from .registry import Workspace
@@ -74,5 +74,5 @@ def profile_pipeline(ws: Workspace, samples_per_class: int = 20) -> dict[str, An
             out[f"infer {mname} (samples/s)"] = round(len(sp.test) / max(dt, 1e-9))
         _, dt = _t(lambda: [ws.store.list_experiments(limit=200) for _ in range(20)])
         out["registry list query (ms)"] = round(dt / 20 * 1000, 2)
-    out["process peak RSS (MB)"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+    out["process peak RSS (MB)"] = round(peak_rss_mb())
     return out

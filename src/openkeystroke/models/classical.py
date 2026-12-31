@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import io
 import json
 import time
@@ -183,12 +184,19 @@ class NearestCentroid(_Classical):
         self.est = self
 
 
+def _regularisation(c: float) -> dict[str, float]:
+    """scikit-learn 1.10 replaced LogisticRegression's C with alpha = 1/C, and 1.14 removes C."""
+    if "alpha" in inspect.signature(LogisticRegression).parameters:
+        return {"alpha": 1.0 / c}
+    return {"C": c}
+
+
 class LogReg(_Classical):
     kind = "logreg"
 
     def _fit_est(self, Xs: np.ndarray, y: np.ndarray) -> None:
         self.est = LogisticRegression(
-            C=float(self.params.get("C", 1.0)),
+            **_regularisation(float(self.params.get("C", 1.0))),
             max_iter=int(self.params.get("max_iter", 2000)),
             class_weight=self.class_weight if self.class_weight != "none" else None,
         )

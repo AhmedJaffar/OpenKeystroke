@@ -4,6 +4,7 @@ from .metrics import (
     compute_metrics,
     measure_inference,
     paired_comparison,
+    peak_rss_mb,
     summarize_seeds,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "compute_metrics",
     "measure_inference",
     "paired_comparison",
+    "peak_rss_mb",
     "summarize_seeds",
 ]

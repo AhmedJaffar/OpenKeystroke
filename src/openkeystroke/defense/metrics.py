@@ -51,6 +51,16 @@ def defense_quality(
     return m
 
 
+def is_effective(privacy_gain: float | None, evidence: dict[str, str]) -> bool:
+    """Whether a defense may be called effective: a positive worst-case gain and a significant reduction against both
+    the static and the adaptive attacker. Too few seeds, or an attacker that was not run, is missing evidence."""
+    return bool(
+        privacy_gain is not None
+        and privacy_gain > 0
+        and all(evidence.get(a) == "significant_reduction" for a in ("static", "adaptive"))
+    )
+
+
 def pareto_frontier(points: list[dict[str, Any]], maximize: str, minimize: str) -> list[str]:
     """Names of non-dominated points: higher `maximize` (privacy gain) and lower `minimize` (distortion) are better."""
     usable = [p for p in points if p.get(maximize) is not None and p.get(minimize) is not None]
